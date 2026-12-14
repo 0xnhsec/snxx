@@ -1,0 +1,333 @@
+"""Tests for inventory._apply_pricing — the pricing/tier enrichment that
+
+feeds the desktop GUI model picker (and onboarding) so it can show $/Mtok
+columns + Free/Pro badges and gate paid models on free Nous accounts, the
+same way the `snxx model` CLI picker does.
+"""
+
+from threading import Event
+from time import monotonic
+
+import pytest
+
+import snxx_cli.inventory as inv
+import snxx_cli.models as models_mod
+from snxx_cli import models_pricing
+
+
+def _patch_pricing(monkeypatch, *, free_tier, pricing, unavailable=None):
+    monkeypatch.setattr(models_pricing, "get_pricing_for_provider", lambda slug, **kw: pricing.get(slug, {}))
+    monkeypatch.setattr(models_mod, "check_nous_free_tier", lambda *, force_fresh=False: free_tier)
+    monkeypatch.setattr(
+        models_mod, "partition_nous_models_by_tier",
+        lambda ids, pr, free_tier: (
+            [m for m in ids if m not in (unavailable or [])],
+            list(unavailable or []),
+        ),
+    )
+
+
+
+
+
+
+
+
+def test_model_options_cold_pricing_fetch_runs_off_the_request_path(monkeypatch):
+    """A cold pricing endpoint must not delay the first picker payload."""
+    fetch_started = Event()
+    release_fetch = Event()
+
+    def fake_pricing(_slug, *, force_refresh=False, cached_only=False):
+        if cached_only:
+            return {}
+        fetch_started.set()
+        release_fetch.wait(timeout=5)
+        return {}
+
+    row = {
+        "slug": "openrouter",
+        "name": "OpenRouter",
+        "models": ["vendor/model"],
+        "total_models": 1,
+        "is_current": True,
+        "is_user_defined": False,
+        "source": "built-in",
+    }
+    monkeypatch.setattr(models_pricing, "get_pricing_for_provider", fake_pricing)
+    monkeypatch.setattr(
+        "snxx_cli.model_switch.list_authenticated_providers",
+        lambda **_kwargs: [row],
+    )
+    monkeypatch.setattr(inv, "_moa_provider_row", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(inv, "_apply_capabilities", lambda _rows, **_kwargs: None)
+    monkeypatch.setattr(inv, "_apply_featured", lambda _rows, **_kwargs: None)
+    monkeypatch.setattr(inv, "_pricing_prewarm_threads", {})
+
+    try:
+        started_at = monotonic()
+        payload = inv.build_model_options_payload(
+            inv.ConfigContext(
+                current_provider="openrouter",
+                current_model="vendor/model",
+                current_base_url="",
+                user_providers={},
+                custom_providers=[],
+            )
+        )
+        elapsed = monotonic() - started_at
+        assert payload["providers"][0]["slug"] == "openrouter"
+        assert "pricing" not in payload["providers"][0]
+        assert elapsed < 2.0, f"cold picker blocked for {elapsed:.2f}s"
+        assert fetch_started.wait(timeout=1), "pricing should prewarm in the background"
+    finally:
+        threads = list(inv._pricing_prewarm_threads.values())
+        release_fetch.set()
+        for thread in threads:
+            thread.join(timeout=2)
+
+
+
+
+def test_prewarm_preserves_context_and_runs_once_per_profile(tmp_path, monkeypatch):
+    """Concurrent multiplex profiles retain their own home and secret scope."""
+    from agent.secret_scope import (
+        current_secret_scope,
+        reset_secret_scope,
+        set_secret_scope,
+    )
+    from snxx_constants import (
+        snxx_home_key,
+        reset_snxx_home_override,
+        set_snxx_home_override,
+    )
+
+    monkeypatch.setattr(inv, "_pricing_prewarm_threads", {})
+    release = Event()
+    started = {"a": Event(), "b": Event()}
+    observed = {}
+
+    def capture_context(_rows):
+        scope = current_secret_scope()
+        label = scope["PROFILE_MARKER"]
+        observed[label] = (snxx_home_key(), dict(scope))
+        started[label].set()
+        release.wait(timeout=5)
+
+    monkeypatch.setattr(inv, "_apply_pricing", capture_context)
+
+    threads = []
+    try:
+        for label in ("a", "b"):
+            home = tmp_path / label
+            home_token = set_snxx_home_override(str(home))
+            secret_token = set_secret_scope({"PROFILE_MARKER": label})
+            try:
+                threads.append(inv._prewarm_pricing_async([{"models": []}]))
+            finally:
+                reset_secret_scope(secret_token)
+                reset_snxx_home_override(home_token)
+
+        assert threads[0] is not threads[1]
+        assert started["a"].wait(timeout=1)
+        assert started["b"].wait(timeout=1)
+        assert observed["a"] == (
+            snxx_home_key(tmp_path / "a"),
+            {"PROFILE_MARKER": "a"},
+        )
+        assert observed["b"] == (
+            snxx_home_key(tmp_path / "b"),
+            {"PROFILE_MARKER": "b"},
+        )
+    finally:
+        release.set()
+        for thread in threads:
+            if thread is not None:
+                thread.join(timeout=2)
+
+
+def test_prewarm_deduplicates_inflight_scope_and_cleans_up(monkeypatch):
+    """Rapid opens share one worker, then a completed scope can run again."""
+    monkeypatch.setattr(inv, "_pricing_prewarm_threads", {})
+    started = Event()
+    release = Event()
+    calls = []
+
+    def blocked_prewarm(_rows):
+        calls.append(None)
+        started.set()
+        release.wait(timeout=5)
+
+    monkeypatch.setattr(inv, "_apply_pricing", blocked_prewarm)
+    rows = [{"slug": "openrouter", "models": ["vendor/model"]}]
+
+    first = inv._prewarm_pricing_async(rows)
+    try:
+        assert started.wait(timeout=1)
+        second = inv._prewarm_pricing_async(rows)
+        assert second is first
+        assert len(calls) == 1
+    finally:
+        release.set()
+        first.join(timeout=2)
+
+    assert not first.is_alive()
+    assert inv._pricing_prewarm_threads == {}
+
+    retry = inv._prewarm_pricing_async(rows)
+    retry.join(timeout=2)
+    assert retry is not first
+    assert len(calls) == 2
+    assert inv._pricing_prewarm_threads == {}
+
+
+
+
+
+
+def test_cached_only_pricing_returns_a_warm_value_without_fetching(monkeypatch):
+    """Cache-only picker reads preserve pricing once the prewarm completes."""
+    cache_key = "https://openrouter.ai/api"
+    expected = {"vendor/model": {"prompt": "0.000001", "completion": "0.000002"}}
+    monkeypatch.setattr(models_pricing, "_pricing_cache", {cache_key: expected})
+    monkeypatch.setattr(models_pricing, "_pricing_cache_retry_after", {})
+    monkeypatch.setattr(models_pricing, "_pricing_provider_cache_keys", {})
+    monkeypatch.setattr(models_pricing, "fetch_models_with_pricing",
+        lambda **_kwargs: (_ for _ in ()).throw(AssertionError("network fetch started")),
+    )
+
+    assert models_pricing.get_pricing_for_provider(
+        "openrouter", cached_only=True
+    ) == expected
+
+
+def test_custom_provider_with_proven_upstream_reuses_canonical_pricing_source(monkeypatch):
+    """A custom row borrows a priced source only when its endpoint proves that source."""
+    expected = {"vendor/model": {"prompt": "0.000001", "completion": "0.000002"}}
+    fetch_calls = []
+
+    def fetcher(*, force_refresh=False):
+        fetch_calls.append(force_refresh)
+        return expected
+
+    cached_calls = []
+    monkeypatch.setitem(models_pricing._PRICING_FETCHERS, "openrouter", fetcher)
+    monkeypatch.setattr(
+        models_pricing,
+        "_cached_only_pricing",
+        lambda provider: cached_calls.append(provider) or expected,
+    )
+
+    assert models_pricing.get_pricing_for_provider(
+        "custom:openrouter", base_url="https://openrouter.ai/api/v1"
+    ) == expected
+    assert fetch_calls == [False]
+    assert models_pricing.get_pricing_for_provider(
+        "custom:unrelated-name", base_url="https://openrouter.ai/api/v1", cached_only=True
+    ) == expected
+    assert cached_calls == ["openrouter"]
+    assert (
+        models_pricing.pricing_cache_scope("custom:unrelated-name", base_url="https://openrouter.ai/api/v1")
+        == models_pricing.pricing_cache_scope("openrouter")
+    )
+
+
+def test_custom_provider_pricing_fails_closed_without_a_proven_upstream(monkeypatch):
+    """A shadowed canonical slug or empty suffix never leaks canonical prices to a proxy."""
+    monkeypatch.setitem(
+        models_pricing._PRICING_FETCHERS,
+        "openrouter",
+        lambda **_kwargs: (_ for _ in ()).throw(AssertionError("custom proxy fetched OpenRouter pricing")),
+    )
+    monkeypatch.setattr(models_pricing, "_cached_only_pricing",
+        lambda _provider: (_ for _ in ()).throw(AssertionError("custom proxy read canonical cache")),
+    )
+
+    assert models_pricing.get_pricing_for_provider(
+        "custom:openrouter", base_url="https://proxy.example/v1"
+    ) == {}
+    assert models_pricing.get_pricing_for_provider("custom:") == {}
+    assert models_pricing.pricing_cache_scope("custom:openrouter", base_url="https://proxy.example/v1") == ""
+
+
+@pytest.mark.parametrize("base_url", [
+    "https://openrouter.ai.attacker.invalid/v1",
+    "https://not-openrouter.ai/v1",
+    "https://ai-gateway.vercel.sh.attacker.invalid/v1",
+])
+def test_custom_provider_pricing_rejects_lookalike_upstream_hosts(monkeypatch, base_url):
+    """A hostname merely containing a priced provider's hostname is still an untrusted proxy."""
+    monkeypatch.setitem(
+        models_pricing._PRICING_FETCHERS,
+        "openrouter",
+        lambda **_kwargs: (_ for _ in ()).throw(AssertionError("lookalike host fetched OpenRouter pricing")),
+    )
+
+    assert models_pricing.get_pricing_for_provider(
+        "custom:any-name", base_url=base_url
+    ) == {}
+
+
+def test_custom_provider_alias_uses_proven_canonical_upstream(monkeypatch):
+    """A Vercel-named row on the real AI Gateway uses its canonical pricing cache."""
+    expected = {"vendor/model": {"prompt": "0.000001", "completion": "0.000002"}}
+    monkeypatch.setattr(models_pricing, "_cached_only_pricing", lambda provider: expected if provider == "ai-gateway" else {})
+
+    assert models_pricing.get_pricing_for_provider(
+        "custom:vercel", base_url="https://ai-gateway.vercel.sh/v1", cached_only=True
+    ) == expected
+    assert (
+        models_pricing.pricing_cache_scope("custom:vercel", base_url="https://ai-gateway.vercel.sh/v1")
+        == models_pricing.pricing_cache_scope("ai-gateway")
+    )
+
+
+def test_apply_pricing_uses_custom_row_endpoint_identity(monkeypatch):
+    """The picker prices an actual OpenRouter row but leaves a canonical-named proxy unpriced."""
+    expected = {"vendor/model": {"prompt": "0.000003", "completion": "0.000015"}}
+    calls = []
+
+    def pricing(provider, **kwargs):
+        calls.append((provider, kwargs))
+        return expected if kwargs.get("base_url") == "https://openrouter.ai/api/v1" else {}
+
+    monkeypatch.setattr(models_pricing, "get_pricing_for_provider", pricing)
+    rows = [
+        {"slug": "custom:openrouter", "api_url": "https://openrouter.ai/api/v1", "models": ["vendor/model"]},
+        {"slug": "custom:openrouter", "api_url": "https://proxy.example/v1", "models": ["vendor/model"]},
+    ]
+
+    inv._apply_pricing(rows, cached_only=True)
+
+    assert rows[0]["pricing"]["vendor/model"] == {
+        "input": "$3.00", "output": "$15.00", "cache": None, "free": False,
+    }
+    assert "pricing" not in rows[1]
+    assert calls == [
+        ("custom:openrouter", {"base_url": "https://openrouter.ai/api/v1", "cached_only": True}),
+        ("custom:openrouter", {"base_url": "https://proxy.example/v1", "cached_only": True}),
+    ]
+
+
+def test_prewarm_cache_scope_uses_custom_row_endpoint_identity(monkeypatch):
+    """Prewarm resolves a custom row with the same endpoint evidence as pricing lookup."""
+    observed = []
+    monkeypatch.setattr(inv, "_pricing_prewarm_threads", {})
+    monkeypatch.setattr(
+        models_pricing,
+        "pricing_cache_scope",
+        lambda provider, **kwargs: observed.append((provider, kwargs)) or "openrouter-scope",
+    )
+    monkeypatch.setattr(inv, "_apply_pricing", lambda _rows: None)
+
+    thread = inv._prewarm_pricing_async([
+        {"slug": "custom:unrelated-name", "api_url": "https://openrouter.ai/api/v1", "models": ["vendor/model"]},
+    ])
+    thread.join(timeout=2)
+
+    assert observed == [(
+        "custom:unrelated-name",
+        {"base_url": "https://openrouter.ai/api/v1", "current_provider": "", "current_base_url": ""},
+    )]
+
+

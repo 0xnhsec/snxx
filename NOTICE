@@ -1,0 +1,29 @@
+SNXX Agent
+==========
+
+SNXX Agent is a modified fork of the hermes-agent project.
+
+Upstream project:
+  hermes-agent
+  Copyright (c) 2025 Nous Research
+  Licensed under the MIT License.
+
+Fork modifications:
+  Copyright (c) 2026 0xnhsec
+
+The upstream MIT copyright notice and permission notice are retained below.
+This notice records the upstream attribution and the existence of modifications;
+it does not imply endorsement by Nous Research. This repository's own license
+is GPL-3.0 (see root LICENSE), which governs the SNXX fork modifications.
+
+Upstream MIT terms (hermes-agent, Copyright (c) 2025 Nous Research):
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the condition that the above copyright notice and this permission
+notice shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+SNXX is not affiliated with, endorsed by, or sponsored by Nous Research.

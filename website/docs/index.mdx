@@ -1,0 +1,131 @@
+---
+slug: /
+sidebar_position: 0
+title: "SNXX Documentation"
+description: "SNXX is a standalone offensive-security AI agent: persistent memory, skills, subagents, a real terminal, a browser, and a messaging gateway."
+hide_table_of_contents: true
+displayed_sidebar: docs
+---
+
+import Link from "@docusaurus/Link";
+
+# SNXX
+
+SNXX is a standalone AI agent for **offensive security and red-team work**. It keeps the full agent core — persistent memory, a closed skill-learning loop, subagents, scheduled jobs, a real terminal, and a browser — and runs the same sessions across a terminal UI, CLI, desktop app, web dashboard, and 20+ messaging platforms.
+
+It is not tied to a vendor account or a hosted portal. Use any model and provider you want; keys stay in your own profile.
+
+<div
+  style={{
+    display: "flex",
+    gap: "1rem",
+    marginBottom: "2rem",
+    flexWrap: "wrap",
+  }}
+>
+  <Link
+    to="/getting-started/installation"
+    style={{
+      display: "inline-block",
+      padding: "0.6rem 1.2rem",
+      backgroundColor: "#FF3B30",
+      color: "#0B0B0E",
+      borderRadius: "8px",
+      fontWeight: 600,
+      textDecoration: "none",
+    }}
+  >
+    Get Started →
+  </Link>
+  <Link
+    to="/user-guide/tui"
+    style={{
+      display: "inline-block",
+      padding: "0.6rem 1.2rem",
+      border: "1px solid rgba(255,59,48,0.35)",
+      borderRadius: "8px",
+      textDecoration: "none",
+    }}
+  >
+    Open the TUI
+  </Link>
+  <Link
+    to="/user-guide/security"
+    style={{
+      display: "inline-block",
+      padding: "0.6rem 1.2rem",
+      border: "1px solid rgba(255,59,48,0.35)",
+      borderRadius: "8px",
+      textDecoration: "none",
+    }}
+  >
+    Security model
+  </Link>
+  <a
+    href="https://github.com/0xnhsec/snxx"
+    style={{
+      display: "inline-block",
+      padding: "0.6rem 1.2rem",
+      border: "1px solid rgba(255,59,48,0.35)",
+      borderRadius: "8px",
+      textDecoration: "none",
+    }}
+  >
+    Source
+  </a>
+</div>
+
+## Install
+
+See the **[Installation Guide](./getting-started/installation.md)** for supported paths (Linux, macOS, WSL2, and native Windows). The installer provisions a pinned Python/Node toolchain, creates the project environment, and publishes the `snxx` command.
+
+After installing:
+
+```bash
+snxx setup     # choose provider, model, and profile
+snxx           # open the TUI (interactive default)
+```
+
+## What is SNXX?
+
+It is an offensive-security agent, not a general-purpose chat wrapper. Its default surface is the Ink TUI: session tabs with live running/idle state, `Esc` to interrupt, a real terminal, a browser, and the full slash-command registry. The classic REPL remains available with `snxx --cli`.
+
+SNXX is extended through **skills and plugins**, not by growing the core:
+
+- **Skills** — modular procedures for reverse engineering, web/appsec, red-team, forensics, hardware, and CTF work.
+- **Plugins** — tools, model providers, memory backends, messaging adapters, and context engines.
+- **MCP** — connect external tool servers without adding core surface.
+
+## Quick Links
+
+| | |
+| --- | --- |
+| 🚀 **[Installation](./getting-started/installation.md)** | Install and verify the command |
+| 📖 **[Quickstart](./getting-started/quickstart.md)** | First session, first turn |
+| ⚙️ **[Configuration](./user-guide/configuration.md)** | `config.yaml`, profiles, providers, models |
+| 🖥️ **[TUI](./user-guide/tui.md)** | Session tabs, interrupts, overlays, keybindings |
+| 💬 **[Messaging Gateway](./user-guide/messaging/index.md)** | Telegram, Discord, Slack, WhatsApp, Teams, and more |
+| 🔧 **[Tools & Toolsets](./user-guide/features/tools.md)** | The tool surface and how to scope it |
+| 🧠 **[Memory](./user-guide/features/memory.md)** | Persistent memory across sessions |
+| 📚 **[Skills](./user-guide/features/skills.md)** | Built-in, optional, and operator skills |
+| 🔌 **[MCP](./user-guide/features/mcp.md)** | Connect external tool servers |
+| 🔒 **[Security](./user-guide/security.md)** | Approval gates, isolation, and the trust model |
+| 🏗️ **[Architecture](./developer-guide/architecture.md)** | How the core is put together |
+| ❓ **[FAQ](./reference/faq.md)** | Common questions and troubleshooting |
+
+## Key principles
+
+- **Offensive-first** — security modules are first-class, not an afterthought.
+- **Standalone** — no vendor portal, credits, or telemetry dependency; bring your own provider.
+- **Prompt caching is sacred** — the conversation prefix is not mutated mid-session; compression is the exception.
+- **Narrow core, capability at the edges** — new tools arrive as CLI commands + skills, plugins, or MCP servers before core surface.
+- **One process, many profiles** — profiles are isolated homes with their own config, state, skills, and secrets.
+
+## For LLMs and coding agents
+
+Machine-readable entry points:
+
+- **[`/llms.txt`](/llms.txt)** — curated index of every doc page with short descriptions.
+- **[`/llms-full.txt`](/llms-full.txt)** — every doc page concatenated into one Markdown file.
+
+Both files also resolve at `/docs/llms.txt` and `/docs/llms-full.txt`.

@@ -1,0 +1,47 @@
+#
+# docker-compose.windows.yml — Windows Docker Desktop compatible
+#
+# Differences from docker-compose.yml:
+#   - Removes `network_mode: host` (not supported on Docker Desktop for Windows)
+#   - Uses explicit port mappings instead
+#   - Uses Windows-style volume path for ~/.snxx
+#
+# Usage:
+#   docker compose -f docker-compose.windows.yml up -d
+#
+services:
+  gateway:
+    image: snxx-agent:local
+    build: .
+    container_name: snxx
+    restart: unless-stopped
+    shm_size: "1g"
+    volumes:
+      - ${USERPROFILE}/.snxx:/opt/data
+    environment:
+      - SNXX_UID=10000
+      - SNXX_GID=10000
+    ports:
+      # OpenAI-compatible API server (enable API_SERVER_ENABLED first).
+      - "127.0.0.1:8642:8642"
+    command: ["gateway", "run"]
+
+  dashboard:
+    image: snxx-agent:local
+    container_name: snxx-dashboard
+    restart: unless-stopped
+    depends_on:
+      - gateway
+    volumes:
+      - ${USERPROFILE}/.snxx:/opt/data
+    environment:
+      - SNXX_UID=10000
+      - SNXX_GID=10000
+      - SNXX_DASHBOARD_HOST=0.0.0.0
+      # Non-loopback dashboard binds require an auth provider. Set these
+      # (or an OIDC provider) before using the dashboard.
+      # - SNXX_DASHBOARD_BASIC_AUTH_USERNAME=${SNXX_DASHBOARD_BASIC_AUTH_USERNAME}
+      # - SNXX_DASHBOARD_BASIC_AUTH_PASSWORD=${SNXX_DASHBOARD_BASIC_AUTH_PASSWORD}
+    ports:
+      - "127.0.0.1:9119:9119"
+    command: ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open"]
