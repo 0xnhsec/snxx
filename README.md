@@ -99,12 +99,12 @@ snxx doctor
 Configuration lives in `~/.snxx/config.yaml`; secrets live in `~/.snxx/.env`.
 Neither file is committed by the installer.
 
-**Keep real API keys out of the checkout (local symlink setup).** Run
-`scripts/link-local-env.sh` once: `~/.snxx/.env` becomes a symlink to a
-local-only file at OS/user level (`~/.local/share/snxx/local.env`, mode 0600,
-override with `SNXX_LOCAL_ENV=`), so copying or pushing this repo can never
-carry your keys with it. The script refuses a target inside the checkout and
-never clobbers an existing regular `.env` (see `--replace-regular`).
+**Keep real API keys out of the checkout (local symlink setup).** The
+installer does this for you: `install-snxx.sh` seeds `~/.snxx/.env` as a
+symlink to a local-only file at OS/user level
+(`~/.local/share/snxx/local.env`, mode 0600, override with `SNXX_LOCAL_ENV=`),
+so copying or pushing this repo can never carry your keys with it. It refuses
+a target inside the checkout and never clobbers an existing regular `.env`.
 
 ### Docker
 

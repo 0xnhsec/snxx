@@ -10,7 +10,7 @@
 #   2. creates .venv and syncs the locked dependency set (uv sync --frozen --extra all)
 #   3. publishes `snxx`, `snxx-agent`, `snxx-acp` into ~/.local/bin
 #   4. writes an idempotent PATH block + completions into bash / fish / zsh
-#   5. seeds ~/.snxx (or $SNXX_HOME) with .env + directory skeleton
+#   5. seeds ~/.snxx (or $SNXX_HOME) with .env symlink (keys stay local-only, outside the checkout) + directory skeleton
 #   6. optionally builds the TUI bundle when node is available
 set -euo pipefail
 
@@ -186,10 +186,25 @@ done
 # ── home skeleton ───────────────────────────────────────────────────────────
 say "seeding state home: $SNXX_HOME"
 mkdir -p "$SNXX_HOME"/{logs,skills,sessions,cache}
-if [ ! -f "$SNXX_HOME/.env" ] && [ -f "$REPO_ROOT/.env.example" ]; then
-    cp "$REPO_ROOT/.env.example" "$SNXX_HOME/.env"
-    chmod 600 "$SNXX_HOME/.env"
-    ok "created $SNXX_HOME/.env from .env.example (add your API keys)"
+# Local-only secrets: ~/.snxx/.env is a symlink to a file at OS/user level,
+# never inside the checkout, so keys cannot travel with a repo copy or push.
+LOCAL_ENV_TARGET="${SNXX_LOCAL_ENV:-$HOME/.local/share/snxx/local.env}"
+case "$LOCAL_ENV_TARGET" in
+    "$REPO_ROOT"/*) die "SNXX_LOCAL_ENV must live outside the checkout: $LOCAL_ENV_TARGET" ;;
+esac
+if [ -L "$SNXX_HOME/.env" ]; then
+    ok "$SNXX_HOME/.env already symlinked to local-only secrets"
+elif [ -e "$SNXX_HOME/.env" ]; then
+    warn "$SNXX_HOME/.env is a regular file; move it to $LOCAL_ENV_TARGET and replace it with a symlink to keep keys out of repo copies"
+else
+    mkdir -p "$(dirname "$LOCAL_ENV_TARGET")"
+    if [ ! -e "$LOCAL_ENV_TARGET" ] && [ -f "$REPO_ROOT/.env.example" ]; then
+        cp "$REPO_ROOT/.env.example" "$LOCAL_ENV_TARGET"
+    fi
+    [ -e "$LOCAL_ENV_TARGET" ] || touch "$LOCAL_ENV_TARGET"
+    chmod 600 "$LOCAL_ENV_TARGET"
+    ln -s "$LOCAL_ENV_TARGET" "$SNXX_HOME/.env"
+    ok "linked $SNXX_HOME/.env -> $LOCAL_ENV_TARGET (0600, outside checkout; add your API keys there)"
 fi
 if [ ! -f "$SNXX_HOME/config.yaml" ] && [ -f "$REPO_ROOT/cli-config.yaml.example" ]; then
     cp "$REPO_ROOT/cli-config.yaml.example" "$SNXX_HOME/config.yaml"
