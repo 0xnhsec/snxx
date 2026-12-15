@@ -29,6 +29,15 @@ SNXX is an independent agent runtime. Its identity, security boundary, modes, an
 operating contract below are authoritative; upstream MIT components and their
 copyright notices are recorded in `NOTICE` (this repository is GPL-3.0 — see `LICENSE`).
 
+> **Lineage & credits.** SNXX's runtime is a modified fork of **hermes-agent**
+> (Nous Research, MIT — see `NOTICE`). Its terminal-first interaction model
+> follows the **OpenCode-style** project/persona layer and per-model provider
+> dispatch documented in `website/docs/developer-guide/` (`persona-and-prompt-map`,
+> `model-provider-plugin`). Red-team skill adoption is documented in
+> **[RTA-SNXX-20261020](https://github.com/0xnhsec/RTA-SNXX-20261020)**. Credit
+> is not affiliation: SNXX has no upstream remote or update feed, and the
+> identity and security boundary above remain authoritative.
+
 > **SNXX is not a fine-tune.** The model's weights are unchanged. SNXX is the
 > system prompt, modes, execution profile, tool surface, skills, memory, and runtime
 > around the model. That is why it can switch providers without losing its identity.
