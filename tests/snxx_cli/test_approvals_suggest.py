@@ -198,10 +198,12 @@ class TestRankingAndSafety:
 class TestProposalRedaction:
     """Mined commands can embed credentials; patterns and examples must mask them."""
 
+    _PAT = "ghp_" + "0" * 36  # assembled: pattern-shaped literals stay out of source
+
     def test_render_masks_credential_in_example_line(
         self, db_path, isolated_allowlist, capsys
     ):
-        pat = "ghp_" + "0" * 36
+        pat = self._PAT
         path, con = db_path
         for _ in range(3):
             _add_terminal_call(
@@ -216,7 +218,7 @@ class TestProposalRedaction:
     def test_json_payload_masks_credential_in_examples(
         self, db_path, isolated_allowlist, capsys
     ):
-        pat = "ghp_" + "0" * 36
+        pat = self._PAT
         path, con = db_path
         for _ in range(3):
             _add_terminal_call(
@@ -235,7 +237,7 @@ class TestProposalRedaction:
         fnmatch wildcards pre-approving any `KEY=… git …` command."""
         from tools.approval_floors import _command_matches_permanent_allowlist
 
-        cmd = "GITHUB_TOKEN=ghp_000000000000000000000000000000000000 git push --force origin main"
+        cmd = f"GITHUB_TOKEN={self._PAT} git push --force origin main"
         proposals = build_proposals([(cmd, "git push --force")] * 3, min_count=1)
         assert [(p.pattern, p.kind) for p in proposals] == [("git push --force", "class")]
         assert "ghp_" not in proposals[0].examples[0]

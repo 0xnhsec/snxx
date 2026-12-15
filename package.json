@@ -1,6 +1,6 @@
 {
   "name": "snxx-agent",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "An AI agent with advanced tool-calling capabilities, featuring a flexible toolsets system for organizing and managing tools.",
   "private": true,
   "workspaces": [
@@ -26,7 +26,7 @@
     "fix": "npm run --ws fix",
     "prepare": "node -e \"const {existsSync}=require('fs');const {spawnSync}=require('child_process');if(existsSync('.git'))spawnSync('lefthook',['install'],{stdio:'inherit',shell:true})\""
   },
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "eslint": "10.12.0",

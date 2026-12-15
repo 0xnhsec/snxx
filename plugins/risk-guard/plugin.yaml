@@ -1,0 +1,8 @@
+name: risk-guard
+version: 1.0.0
+description: "Explainable per-tool-call risk assessment (credential reads, env dumps, exfil shapes, host escape) plus post-tool untrusted-content taint. Inspired by ARTEX-Ultra's policy.Assess; verdicts feed the existing human-approval gate."
+author: "0xnhsec"
+provides_hooks:
+  - pre_tool_call
+  - post_tool_call
+  - on_session_start
